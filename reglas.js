@@ -137,17 +137,13 @@ const AVISOS_PARA_112 = 3;
 // y abre el teléfono; la web solo dice su frase para que no se oigan dos respuestas.
 const dentroDeLaApp = () => Boolean(window.ReactNativeWebView);
 
-// Dice la frase del gesto y, después, el asistente CONTESTA (igual que en la app).
-// La respuesta espera a que termine la frase: unos 80 ms por letra, mínimo 1,2 s.
+// Muestra el gesto y la respuesta. En el navegador, el asistente dice SOLO su respuesta.
+// Dentro de la app, la web dice la frase del gesto y la respuesta la da la app.
 function conversar(texto, color, frase, respuesta, alTerminar) {
   mostrar(texto + "  →  " + respuesta, color);
-  decir(frase);
-  if (dentroDeLaApp()) return;
-  const espera = Math.max(1200, frase.length * 80);
-  setTimeout(() => {
-    decir(respuesta);
-    if (alTerminar) alTerminar();
-  }, espera);
+  if (dentroDeLaApp()) return decir(frase);
+  decir(respuesta);
+  if (alTerminar) alTerminar();
 }
 
 // Llamar al 112: en el navegador abre el teléfono con el 112 marcado (la llamada la
@@ -155,7 +151,7 @@ function conversar(texto, color, frase, respuesta, alTerminar) {
 function llamar112(texto) {
   avisosDeAyuda = 0;
   conversar(texto, "#C62828", "Llama al uno uno dos, por favor", "Abriendo el teléfono con el 112", () =>
-    setTimeout(() => (window.location.href = "tel:112"), 1500)
+    setTimeout(() => (window.location.href = "tel:112"), 2500) // tras decir la respuesta
   );
 }
 
