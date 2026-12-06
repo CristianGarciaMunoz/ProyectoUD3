@@ -123,9 +123,11 @@ const styles = StyleSheet.create({
   titulo: { fontWeight: "900", letterSpacing: -0.5 },
   subtitulo: { lineHeight: 21, maxWidth: 420, marginBottom: 4 },
   selector: { flexDirection: "row", gap: 6, paddingHorizontal: 16, paddingVertical: 14 },
-  celda: { flex: 1 },
+  // Cada botón parte del ancho de su texto y el hueco que sobra se reparte a partes iguales:
+  // «Voz» ocupa menos y «Movimiento» cabe sin partirse.
+  celda: { flexGrow: 1, flexShrink: 1, flexBasis: "auto" },
   // Menos relleno lateral para que «Movimiento» quepa con cuatro botones en fila.
-  botonModo: { paddingHorizontal: 4 },
+  botonModo: { paddingHorizontal: 6 },
   version: { minWidth: 52 },
   // El modo activo se distingue por color (primario) y por un borde inferior grueso.
   activo: { borderBottomWidth: 5, borderBottomColor: "#14213D" },
