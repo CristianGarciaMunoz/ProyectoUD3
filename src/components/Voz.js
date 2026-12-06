@@ -1,14 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, StyleSheet, Linking, AccessibilityInfo } from "react-native";
 import * as Speech from "expo-speech";
-import { Boton, Etiqueta } from "taskflow-ui";
-import { estiloBoton } from "../theme";
+import { Etiqueta } from "taskflow-ui";
 import { vibrarSOS } from "../sos";
 
 // Cuando dejas de dictar durante este tiempo, la orden se envía sola.
 const PAUSA_ENVIO_MS = 1500;
-// Si pulsas «Hablar» y no llega nada en este tiempo, se corta y avisa «No he oído nada».
-const ESPERA_SILENCIO_MS = 7000;
+// Si tocas la casilla y no llega nada en este tiempo, se corta y avisa «No he oído nada».
+const ESPERA_SILENCIO_MS = 10000;
 
 // Órdenes que entiende el asistente. Se dictan con el micrófono del teclado (o se escriben).
 const ORDENES = [
@@ -35,7 +34,7 @@ export default function Voz({ tema, altoContraste, setAltoContraste }) {
   const entrada = useRef(null);
   const [texto, setTexto] = useState("");
   const [escuchando, setEscuchando] = useState(false);
-  const [respuesta, setRespuesta] = useState({ mensaje: "Pulsa Hablar y di una orden", tipo: "neutro" });
+  const [respuesta, setRespuesta] = useState({ mensaje: "Toca la casilla y di una orden", tipo: "neutro" });
   const [ayudaPedida, setAyudaPedida] = useState(false);
 
   function responder(mensaje, tipo) {
@@ -45,12 +44,7 @@ export default function Voz({ tema, altoContraste, setAltoContraste }) {
     AccessibilityInfo.announceForAccessibility(mensaje);
   }
 
-  function escuchar() {
-    setTexto("");
-    setEscuchando(true);
-    entrada.current?.focus(); // abre el teclado: allí está el micrófono del dictado
-  }
-
+  // Escuchar empieza al tocar la casilla (se abre el teclado con su micrófono de dictado).
   // Cortar el micro: al quitar el foco se cierra el teclado y termina el dictado.
   function cortarMicro() {
     setEscuchando(false);
@@ -133,27 +127,17 @@ export default function Voz({ tema, altoContraste, setAltoContraste }) {
         </View>
       )}
 
-      <Boton
-        titulo={escuchando ? "Escuchando… (toca para cortar)" : "🎤 Hablar"}
-        variante={escuchando ? "peligro" : "primario"}
-        onPress={escuchando ? cortarMicro : escuchar}
-        estilo={[estiloBoton(tema), styles.micro]}
-      />
-      <Text style={[styles.pista, { color: c.suave, fontSize: letra.pequena }]}>
-        {escuchando
-          ? "Toca el micrófono del teclado y habla. Cuando te calles, la orden se envía sola."
-          : "También puedes escribir la orden: se envía al dejar de teclear."}
-      </Text>
-
       <TextInput
         ref={entrada}
         value={texto}
         onChangeText={setTexto}
+        onFocus={() => setEscuchando(true)}
+        onBlur={() => setEscuchando(false)}
         onSubmitEditing={() => ejecutar(texto)}
         returnKeyType="send"
-        placeholder="Aquí aparece lo que dices"
+        placeholder="🎤 Toca aquí para dar una orden"
         placeholderTextColor={c.suave}
-        accessibilityLabel="Tu orden"
+        accessibilityLabel="Tu orden. Toca y usa el micrófono del teclado"
         style={[
           styles.entrada,
           {
@@ -161,10 +145,15 @@ export default function Voz({ tema, altoContraste, setAltoContraste }) {
             borderColor: escuchando ? c.sos : c.borde,
             backgroundColor: c.superficie,
             fontSize: letra.cuerpo,
-            minHeight: tema.tactil,
+            minHeight: 72,
           },
         ]}
       />
+      <Text style={[styles.pista, { color: escuchando ? c.tinta : c.suave, fontSize: letra.pequena }]}>
+        {escuchando
+          ? "Escuchando: pulsa el micrófono del teclado y habla. Cuando te calles, la orden se envía sola."
+          : "Dicta con el micrófono del teclado o escribe. No hace falta pulsar ningún botón."}
+      </Text>
 
       <Text style={[styles.rotulo, { color: c.tinta, fontSize: letra.cuerpo }]}>Qué puedes decir</Text>
       {ORDENES.map((o) => (
@@ -184,7 +173,6 @@ const styles = StyleSheet.create({
   respuesta: { fontWeight: "800", lineHeight: 34 },
   alerta: { borderLeftWidth: 8, paddingLeft: 12, paddingVertical: 6, gap: 6 },
   alertaTexto: { lineHeight: 24 },
-  micro: { minHeight: 72 },
   pista: { lineHeight: 20 },
   rotulo: { fontWeight: "800", marginTop: 8 },
   entrada: { borderWidth: 2, borderRadius: 8, paddingHorizontal: 14 },
