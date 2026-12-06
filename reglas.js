@@ -44,25 +44,34 @@ function tamano(puntos) {
   return distancia(puntos[0], puntos[9]);
 }
 
+// ¿Está doblado un dedo? Con el pulgar arriba la mano está DE LADO y los dedos quedan
+// en horizontal, así que «punta más arriba que el nudillo» no sirve. En su lugar miramos
+// la distancia a la muñeca (0): si el dedo está doblado, su punta queda MÁS CERCA de la
+// muñeca que su nudillo. Funciona igual se vea la palma o el dorso de la mano.
+function doblado(puntos, punta, nudillo) {
+  return distancia(puntos[punta], puntos[0]) < distancia(puntos[nudillo], puntos[0]);
+}
+
 // ¿Pulgar hacia arriba? La punta del pulgar (4) tiene que estar más arriba que TODOS
-// los puntos de los otros cuatro dedos (del 5 al 20), con un margen del 20 % del tamaño
-// de la mano para no confundirlo con un puño normal.
+// los puntos de los otros cuatro dedos (del 5 al 20), con un margen del 10 % del tamaño
+// de la mano, y los cuatro dedos (puntas 8, 12, 16, 20 / nudillos 6, 10, 14, 18) doblados.
 function pulgarArriba(puntos) {
-  const margen = tamano(puntos) * 0.2;
+  const margen = tamano(puntos) * 0.1;
   for (let i = 5; i <= 20; i++) {
     if (puntos[4].y > puntos[i].y - margen) return false;
   }
-  return true;
+  return doblado(puntos, 8, 6) && doblado(puntos, 12, 10) && doblado(puntos, 16, 14) && doblado(puntos, 20, 18);
 }
 
 // Devuelve el NOMBRE del gesto que reconoces, o "ninguno".
 function interpretar(puntos) {
-  const dedos = contarDedos(puntos);
+  // PULGAR ARRIBA («Sí»): el pulgar es lo más alto de la mano y los otros cuatro dedos
+  // están doblados (ver pulgarArriba y doblado). Va LO PRIMERO porque con la mano de lado
+  // la punta del índice puede quedar un poco por encima de su nudillo y contarse como
+  // «levantado», y entonces se confundiría con «solo índice».
+  if (pulgarArriba(puntos)) return "pulgar";
 
-  // PULGAR ARRIBA («Sí»): el pulgar es lo más alto de la mano (ver pulgarArriba)
-  // y los otros cuatro dedos están doblados (ninguna punta 8/12/16/20 sobre su nudillo).
-  // Va ANTES que el puño porque en los dos casos hay 0 dedos levantados.
-  if (dedos === 0 && pulgarArriba(puntos)) return "pulgar";
+  const dedos = contarDedos(puntos);
 
   // PUÑO («No»): ninguna punta (8, 12, 16, 20) está más arriba que su nudillo (6, 10, 14, 18)
   // y el pulgar no sobresale por arriba.
