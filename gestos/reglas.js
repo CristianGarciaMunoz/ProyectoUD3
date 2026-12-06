@@ -133,40 +133,43 @@ function interpretar(puntos) {
 let avisosDeAyuda = 0;
 const AVISOS_PARA_112 = 3;
 
-// Llamar al 112. Abierta en el navegador, abre el teléfono con el 112 marcado (la llamada
-// la confirma la persona). Dentro de la app no hace falta: la app lo abre ella misma.
-function llamar112() {
+// ¿Está la web dentro de la app (pestaña Gestos)? Entonces la app ya contesta en voz alta
+// y abre el teléfono; la web solo dice su frase para que no se oigan dos respuestas.
+const dentroDeLaApp = () => Boolean(window.ReactNativeWebView);
+
+// Muestra el gesto y la respuesta. En el navegador, el asistente dice SOLO su respuesta.
+// Dentro de la app, la web dice la frase del gesto y la respuesta la da la app.
+function conversar(texto, color, frase, respuesta, alTerminar) {
+  mostrar(texto + "  →  " + respuesta, color);
+  if (dentroDeLaApp()) return decir(frase);
+  decir(respuesta);
+  if (alTerminar) alTerminar();
+}
+
+// Llamar al 112: en el navegador abre el teléfono con el 112 marcado (la llamada la
+// confirma la persona). Dentro de la app no hace falta: la app lo abre ella misma.
+function llamar112(texto) {
   avisosDeAyuda = 0;
-  mostrar("🤙 Llamando al 112", "#C62828");
-  decir("Llama al uno uno dos, por favor");
-  if (!window.ReactNativeWebView) {
-    setTimeout(() => (window.location.href = "tel:112"), 1500);
-  }
+  conversar(texto, "#C62828", "Llama al uno uno dos, por favor", "Abriendo el teléfono con el 112", () =>
+    setTimeout(() => (window.location.href = "tel:112"), 2500) // tras decir la respuesta
+  );
 }
 
 // Qué pasa con cada gesto. Puedes usar mostrar(texto, color) y decir(frase).
 const ACCIONES = {
-  pulgar: () => {
-    mostrar("👍 Sí", "#1B6E4F");
-    decir("Sí");
-  },
-  "puño": () => {
-    mostrar("✊ No", "#46546B");
-    decir("No");
-  },
+  pulgar: () => conversar("👍 Sí", "#1B6E4F", "Sí", "Entendido, has dicho que sí"),
+  "puño": () => conversar("✊ No", "#46546B", "No", "Vale, has dicho que no"),
   abierta: () => {
     avisosDeAyuda++;
-    if (avisosDeAyuda >= AVISOS_PARA_112) return llamar112(); // tercer aviso: 112
-    mostrar("✋ Necesito ayuda (aviso " + avisosDeAyuda + " de " + AVISOS_PARA_112 + ")", "#C62828");
-    decir("Necesito ayuda, por favor");
+    if (avisosDeAyuda >= AVISOS_PARA_112) return llamar112("✋ Necesito ayuda (3.er aviso)"); // tercer aviso: 112
+    conversar(
+      "✋ Necesito ayuda (aviso " + avisosDeAyuda + " de " + AVISOS_PARA_112 + ")",
+      "#C62828",
+      "Necesito ayuda, por favor",
+      "Tranquilo, estoy avisando para que te ayuden"
+    );
   },
-  paz: () => {
-    mostrar("✌️ Gracias", "#2E5597");
-    decir("Gracias");
-  },
-  indice: () => {
-    mostrar("☝️ Llama a mi familia", "#9A4A00");
-    decir("Por favor, llama a mi familia");
-  },
-  telefono: () => llamar112(),
+  paz: () => conversar("✌️ Gracias", "#2E5597", "Gracias", "¡De nada! Para eso estoy"),
+  indice: () => conversar("☝️ Llama a mi familia", "#9A4A00", "Por favor, llama a mi familia", "De acuerdo, aviso a tu familia"),
+  telefono: () => llamar112("🤙 Llama al 112"),
 };
