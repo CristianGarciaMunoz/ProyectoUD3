@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gestos con la mano</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #f1f5f9; padding: 16px; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+    button { font-size: 18px; padding: 12px 20px; border: 0; border-radius: 8px; background: #2e5597; color: #fff; font-weight: bold; }
+    .camara { position: relative; width: 100%; max-width: 480px; margin: 12px 0; background: #000; border-radius: 12px; overflow: hidden; }
+    video { width: 100%; display: block; transform: scaleX(-1); }       /* espejo */
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #estado { margin: 8px 0; color: #94a3b8; min-height: 1.4em; }
+    #resultado { max-width: 480px; padding: 24px 16px; border-radius: 12px; font-size: 26px; font-weight: bold; text-align: center; background: #334155; transition: background 0.2s; }
+    #gesto { margin: 8px 0; font-size: 16px; }
+    label { display: block; margin-top: 8px; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <h1 id="titulo">Gestos con la mano</h1>
+  <button id="empezar">Empezar cámara</button>
+  <div id="estado">Cámara parada</div>
+  <div class="camara"><video id="video" playsinline muted></video><canvas id="lienzo"></canvas></div>
+  <div id="gesto">Gesto: ninguno</div>
+  <div id="resultado">Haz un gesto</div>
+  <label><input type="checkbox" id="numeros" /> Mostrar el número de cada punto</label>
+
+  <!-- ============ NO TOQUES ESTE ARCHIVO. Tu parte está en reglas.js ============ -->
+  <script>
+    // Funciones que puedes usar desde reglas.js
+    function mostrar(texto, color) {
+      const r = document.getElementById("resultado");
+      r.textContent = texto;
+      r.style.background = color || "#334155";
+    }
+    function decir(frase) {
+      if (!("speechSynthesis" in window)) return;
+      speechSynthesis.cancel();
+      const voz = new SpeechSynthesisUtterance(frase);
+      voz.lang = "es-ES";
+      speechSynthesis.speak(voz);
+    }
+  </script>
+  <script src="reglas.js"></script>
+  <script type="module">
+    const VERSION = "0.10.35";
+    const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSION;
+    const MODELO = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+    const FOTOGRAMAS_ESTABLES = 8; // un gesto cuenta cuando se mantiene este número de fotogramas seguidos
+
+    const $ = (id) => document.getElementById(id);
+    const estado = (t) => ($("estado").textContent = t);
+    if (typeof TITULO === "string") {
+      $("titulo").textContent = TITULO;
+      document.title = TITULO;
+    }
+
+    $("empezar").onclick = async () => {
+      $("empezar").disabled = true;
+      try {
+        if (!window.isSecureContext) throw new Error("abre esta página con https:// (con http la cámara no funciona)");
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("este navegador no puede usar la cámara");
+
+        estado("Cargando el modelo de IA (la primera vez tarda unos segundos)…");
+        const { HandLandmarker, FilesetResolver, DrawingUtils } = await import(CDN + "/vision_bundle.mjs");
+        const vision = await FilesetResolver.forVisionTasks(CDN + "/wasm");
+        const crear = (delegate) =>
+          HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: MODELO, delegate },
+            runningMode: "VIDEO",
+            numHands: 1,
+          });
+        let detector;
+        try { detector = await crear("GPU"); } catch (e) { detector = await crear("CPU"); }
+
+        estado("Pidiendo la cámara…");
+        const flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        const video = $("video");
+        video.srcObject = flujo;
+        await video.play();
+
+        const lienzo = $("lienzo");
+        const ctx = lienzo.getContext("2d");
+        const dibujo = new DrawingUtils(ctx);
+        estado("Cámara en marcha. Pon la mano delante.");
+
+        let candidato = "ninguno", repeticiones = 0, actual = "ninguno", ultimoTiempo = -1;
+
+        function procesar(puntos) {
+          let gesto = "ninguno";
+          if (puntos) {
+            try {
+              gesto = interpretar(puntos) || "ninguno";
+            } catch (e) {
+              estado("Error en reglas.js: " + e.message);
+            }
+          }
+          if (gesto === candidato) repeticiones++;
+          else { candidato = gesto; repeticiones = 1; }
+          if (repeticiones === FOTOGRAMAS_ESTABLES && gesto !== actual) {
+            actual = gesto;
+            $("gesto").textContent = "Gesto: " + gesto;
+            if (typeof ACCIONES === "object" && typeof ACCIONES[gesto] === "function") {
+              try { ACCIONES[gesto](); } catch (e) { estado("Error en la acción: " + e.message); }
+            }
+          }
+        }
+
+        function bucle() {
+          if (video.currentTime !== ultimoTiempo && video.videoWidth) {
+            ultimoTiempo = video.currentTime;
+            lienzo.width = video.videoWidth;
+            lienzo.height = video.videoHeight;
+            const resultado = detector.detectForVideo(video, performance.now());
+            const mano = resultado.landmarks && resultado.landmarks[0];
+            ctx.clearRect(0, 0, lienzo.width, lienzo.height);
+            if (mano) {
+              const espejo = mano.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })); // el vídeo se ve en espejo
+              dibujo.drawConnectors(espejo, HandLandmarker.HAND_CONNECTIONS, { color: "#00E58A", lineWidth: 3 });
+              dibujo.drawLandmarks(espejo, { color: "#FF3366", radius: 3 });
+              if ($("numeros").checked) {
+                ctx.fillStyle = "#FFFFFF";
+                ctx.font = "16px sans-serif";
+                espejo.forEach((p, i) => ctx.fillText(i, p.x * lienzo.width + 5, p.y * lienzo.height - 5));
+              }
+            }
+            procesar(mano);
+          }
+          requestAnimationFrame(bucle);
+        }
+        bucle();
+      } catch (e) {
+        let motivo = e.message;
+        if (/fetch|network|load failed/i.test(motivo)) motivo = "no se ha podido descargar la librería o el modelo de IA; comprueba tu conexión a internet";
+        estado("No ha podido empezar: " + motivo);
+        $("empezar").disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>
