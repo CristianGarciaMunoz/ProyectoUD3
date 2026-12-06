@@ -1,9 +1,8 @@
 import { useRef, useState } from "react";
 import { View, Text, Linking, StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
-import * as Speech from "expo-speech";
-import { Boton } from "taskflow-ui";
-import { estiloBoton } from "../theme";
+import { hablar } from "../hablar";
+import { useInterfaz } from "./ui/interfaz";
 import { URL_GESTOS } from "../config";
 import { vibrarSOS } from "../sos";
 
@@ -15,12 +14,29 @@ const RESPUESTAS = {
   abierta: { dices: "Necesito ayuda", contesta: "Tranquilo, estoy avisando para que te ayuden", sos: true },
   paz: { dices: "Gracias", contesta: "¡De nada! Para eso estoy" },
   indice: { dices: "Llama a mi familia", contesta: "De acuerdo, aviso a tu familia" },
+  telefono: { dices: "Llama al 112", contesta: "Abriendo el teléfono con el 112", sos: true, llamar: true },
 };
 
-// Se inyecta en la web SIN modificar index.html: vigila el texto «Gesto: …» que la página
-// ya actualiza cuando un gesto se mantiene estable, y se lo envía a la app.
-const ESPIA_GESTOS = `
+// Igual que en la web: al tercer «Necesito ayuda» seguido se abre el 112.
+const AVISOS_PARA_112 = 3;
+const RETRASO_RESPUESTA_MS = 1200; // deja que la web diga su frase antes de contestar
+
+// Se inyecta en la web SIN modificar index.html:
+// 1) Ajusta márgenes para que se vea lo máximo posible de la cámara dentro de la app.
+// 2) Vigila el texto «Gesto: …» que la página ya actualiza cuando un gesto se mantiene
+//    estable, y se lo envía a la app.
+const INYECCION = `
   (function () {
+    var estilo = document.createElement("style");
+    estilo.textContent =
+      "body{padding:10px 12px 24px}" +
+      "h1{font-size:17px;margin:0 0 8px}" +
+      ".camara{max-width:100%;margin:8px 0}" +
+      "#estado{margin:4px 0;font-size:14px}" +
+      "#resultado{max-width:100%;padding:14px 12px;font-size:22px}" +
+      "label{display:none}";
+    document.head.appendChild(estilo);
+
     var caja = document.getElementById("gesto");
     if (!caja) return;
     new MutationObserver(function () {
@@ -31,23 +47,37 @@ const ESPIA_GESTOS = `
   true;
 `;
 
-const RETRASO_RESPUESTA_MS = 1200; // deja que la web diga su frase antes de contestar
-
 export default function GestosWeb({ tema }) {
+  const { Boton, estiloBoton } = useInterfaz();
   const { c, letra } = tema;
   const [ultimo, setUltimo] = useState(null);
   const temporizador = useRef(null);
+  const avisos = useRef(0);
 
-  function alRecibir(evento) {
-    const respuesta = RESPUESTAS[evento.nativeEvent.data];
-    if (!respuesta) return; // «ninguno» u otro gesto sin respuesta
+  function contestar(respuesta) {
     setUltimo(respuesta);
     if (respuesta.sos) vibrarSOS();
     clearTimeout(temporizador.current);
     temporizador.current = setTimeout(() => {
-      Speech.stop();
-      Speech.speak(respuesta.contesta, { language: "es-ES" });
+      hablar(respuesta.contesta);
+      // Solo abre el marcador con el número puesto: la llamada la confirma la persona.
+      if (respuesta.llamar) Linking.openURL("tel:112");
     }, RETRASO_RESPUESTA_MS);
+  }
+
+  function alRecibir(evento) {
+    const gesto = evento.nativeEvent.data;
+    if (!RESPUESTAS[gesto]) return; // «ninguno» u otro gesto sin respuesta
+
+    if (gesto === "abierta") {
+      avisos.current++;
+      if (avisos.current >= AVISOS_PARA_112) {
+        avisos.current = 0;
+        return contestar({ ...RESPUESTAS.telefono, dices: "Necesito ayuda (3.er aviso)" });
+      }
+    }
+    if (gesto === "telefono") avisos.current = 0;
+    contestar(RESPUESTAS[gesto]);
   }
 
   if (!URL_GESTOS) {
@@ -66,7 +96,7 @@ export default function GestosWeb({ tema }) {
       <WebView
         source={{ uri: URL_GESTOS }}
         style={styles.web}
-        injectedJavaScript={ESPIA_GESTOS}
+        injectedJavaScript={INYECCION}
         onMessage={alRecibir}
         javaScriptEnabled
         allowsInlineMediaPlayback
@@ -90,11 +120,12 @@ export default function GestosWeb({ tema }) {
           </>
         ) : (
           <Text style={{ color: c.suave, fontSize: letra.pequena }}>
-            Pulsa «Empezar cámara» en la web y haz un gesto: 👍 ✊ ✋ ✌️ ☝️
+            Pulsa «Empezar cámara» en la web y haz un gesto: 👍 ✊ ✋ ✌️ ☝️ 🤙
           </Text>
         )}
       </View>
 
+      {/* Para ver la cámara entera: la misma web en el navegador del móvil */}
       <Boton
         titulo="Abrir en el navegador"
         variante="secundario"

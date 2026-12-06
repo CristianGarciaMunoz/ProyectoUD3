@@ -28,9 +28,10 @@ const CONTRASTE = {
   sobreColor: "#FFFFFF",
 };
 
-export function crearTema(altoContraste) {
+export function crearTema(altoContraste, letraGrande = false) {
   const c = altoContraste ? CONTRASTE : NORMAL;
-  const escala = altoContraste ? 1.25 : 1; // en alto contraste también crece la letra
+  // La letra crece en alto contraste y con «letra grande» (las dos juntas, un poco más).
+  const escala = (altoContraste ? 1.25 : 1) * (letraGrande ? 1.25 : 1);
   return {
     altoContraste,
     c,

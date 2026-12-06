@@ -26,6 +26,12 @@
     "plugins": [
       "expo-router",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "El Asistente SOS usa tu ubicación para decirte dónde estás y mandarla a tu familia si necesitas ayuda."
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "El Asistente SOS usa la cámara como lupa para leer etiquetas y prospectos.",

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet } from "react-native";
 import { Accelerometer } from "expo-sensors";
-import * as Speech from "expo-speech";
-import { Boton, Etiqueta } from "taskflow-ui";
-import { estiloBoton } from "../theme";
+import { hablar } from "../hablar";
+import { useInterfaz } from "./ui/interfaz";
 import { vibrarSOS } from "../sos";
 
 // Umbrales calibrados con MI móvil (ver informe, apartado 2). Unidades: g (1 g = gravedad).
@@ -16,6 +15,7 @@ const INTERVALO_MS = 100; // cada cuánto lee el sensor
 const PAUSA_AVISO_MS = 4000; // para no repetir el aviso de voz sin parar
 
 export default function Movimiento({ tema }) {
+  const { Boton, Etiqueta, estiloBoton } = useInterfaz();
   const { c, letra } = tema;
   const [datos, setDatos] = useState({ x: 0, y: 0, z: 0 });
   const [activo, setActivo] = useState(false);
@@ -47,7 +47,7 @@ export default function Movimiento({ tema }) {
     if (agitado && Date.now() - ultimoAviso.current > PAUSA_AVISO_MS) {
       ultimoAviso.current = Date.now();
       vibrarSOS();
-      Speech.speak("Alerta SOS. Pidiendo ayuda", { language: "es-ES" });
+      hablar("Alerta SOS. Pidiendo ayuda");
     }
   }, [agitado]);
 

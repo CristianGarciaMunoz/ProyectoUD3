@@ -1,47 +1,43 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, StyleSheet, Linking, AccessibilityInfo } from "react-native";
-import * as Speech from "expo-speech";
-import { Etiqueta } from "taskflow-ui";
+import { View, Text, TextInput, ScrollView, StyleSheet, AccessibilityInfo } from "react-native";
+import { useInterfaz } from "./ui/interfaz";
 import { vibrarSOS } from "../sos";
+import { hablar, callar, setVelocidad, VELOCIDAD_DESPACIO, VELOCIDAD_NORMAL } from "../hablar";
+import { ORDENES, reconocerOrden } from "../ordenes";
+import { CONTACTO_FAMILIA } from "../config";
+import { bateria, dondeEstoy, fechaDeHoy, horaActual, llamar, mandarUbicacion } from "../servicios";
 
 // Cuando dejas de dictar durante este tiempo, la orden se envía sola.
 const PAUSA_ENVIO_MS = 1500;
 // Si tocas la casilla y no llega nada en este tiempo, se corta y avisa «No he oído nada».
 const ESPERA_SILENCIO_MS = 10000;
 
-// Órdenes que entiende el asistente. Se dictan con el micrófono del teclado (o se escriben).
-const ORDENES = [
-  { orden: "activa contraste", efecto: "pantalla negra y amarilla con letra grande" },
-  { orden: "desactiva contraste", efecto: "vuelve a los colores normales" },
-  { orden: "qué hora es", efecto: "muestra y dice la hora" },
-  { orden: "pide ayuda", efecto: "lanza el aviso de ayuda" },
-  { orden: "cancela ayuda", efecto: "quita el aviso de ayuda" },
-  { orden: "llama al 112", efecto: "abre el teléfono con el 112 marcado (tú confirmas la llamada)" },
-];
-
-// "  ACTIVA   Contraste " -> "activa contraste"
-function normalizar(texto) {
-  return texto.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function hablar(frase) {
-  Speech.stop();
-  Speech.speak(frase, { language: "es-ES" });
-}
-
-export default function Voz({ tema, altoContraste, setAltoContraste }) {
+export default function Voz({ tema, altoContraste, setAltoContraste, setLetraGrande, cambiarModo }) {
+  const { Etiqueta } = useInterfaz();
   const { c, letra } = tema;
   const entrada = useRef(null);
+  const ultimaFrase = useRef("");
   const [texto, setTexto] = useState("");
   const [escuchando, setEscuchando] = useState(false);
   const [respuesta, setRespuesta] = useState({ mensaje: "Toca la casilla y di una orden", tipo: "neutro" });
   const [ayudaPedida, setAyudaPedida] = useState(false);
 
   function responder(mensaje, tipo) {
+    ultimaFrase.current = mensaje;
     setRespuesta({ mensaje, tipo });
     hablar(mensaje);
     // Para quien usa lector de pantalla (TalkBack / VoiceOver).
     AccessibilityInfo.announceForAccessibility(mensaje);
+  }
+
+  // Para las órdenes que tardan (ubicación, batería): avisa, espera y contesta.
+  async function responderTrasEsperar(aviso, tarea, tipo = "neutro") {
+    setRespuesta({ mensaje: aviso, tipo: "neutro" });
+    try {
+      responder(await tarea(), tipo);
+    } catch {
+      responder("No he podido hacerlo. Inténtalo otra vez", "aviso");
+    }
   }
 
   // Escuchar empieza al tocar la casilla (se abre el teclado con su micrófono de dictado).
@@ -51,38 +47,74 @@ export default function Voz({ tema, altoContraste, setAltoContraste }) {
     entrada.current?.blur();
   }
 
+  // Qué hace cada orden (cuál es cada una lo decide reconocerOrden, en src/ordenes.js).
   function ejecutar(textoOrden) {
-    const orden = normalizar(textoOrden);
+    const accion = reconocerOrden(textoOrden);
     cortarMicro();
     setTexto("");
 
-    if (orden === "") {
-      responder("No he oído nada", "aviso");
-    } else if (orden.includes("desactiva")) {
-      // «desactiva» contiene «activa»: se comprueba ANTES para no confundirlas.
-      setAltoContraste(false);
-      responder("Alto contraste desactivado", "ok");
-    } else if (orden.includes("activa")) {
-      setAltoContraste(true);
-      responder("Alto contraste activado", "ok");
-    } else if (orden.includes("hora")) {
-      const ahora = new Date();
-      const hora = ahora.getHours() + ":" + String(ahora.getMinutes()).padStart(2, "0");
-      responder("Son las " + hora, "neutro");
-    } else if (orden.includes("112") || orden.includes("emergencias")) {
-      // Solo abre el marcador con el número puesto: la llamada la confirma la persona.
-      responder("Abriendo el teléfono con el 112", "sos");
-      Linking.openURL("tel:112");
-    } else if (orden.includes("cancela")) {
-      // «cancela ayuda» también contiene «ayuda»: por eso va antes que «pide ayuda».
-      setAyudaPedida(false);
-      responder("Aviso de ayuda cancelado", "ok");
-    } else if (orden.includes("ayuda")) {
-      setAyudaPedida(true);
-      vibrarSOS();
-      responder("Pidiendo ayuda. Mantén la calma", "sos");
-    } else {
-      responder("No te he entendido", "aviso");
+    switch (accion) {
+      case "vacia":
+        return responder("No he oído nada", "aviso");
+      case "lista":
+        return responder("Puedes decir: " + ORDENES.map((o) => o.orden).join(", "), "neutro");
+      case "repite":
+        return ultimaFrase.current
+          ? responder(ultimaFrase.current, respuesta.tipo)
+          : responder("Todavía no he dicho nada", "aviso");
+      case "calla":
+        callar();
+        return setRespuesta({ mensaje: "Me callo", tipo: "neutro" });
+      case "contrasteNo":
+        setAltoContraste(false);
+        return responder("Alto contraste desactivado", "ok");
+      case "contrasteSi":
+        setAltoContraste(true);
+        return responder("Alto contraste activado", "ok");
+      case "vozDespacio":
+        setVelocidad(VELOCIDAD_DESPACIO);
+        return responder("Vale, hablaré más despacio", "ok");
+      case "vozNormal":
+        setVelocidad(VELOCIDAD_NORMAL);
+        return responder("Vuelvo a hablar a velocidad normal", "ok");
+      case "letraGrande":
+        setLetraGrande(true);
+        return responder("Letra grande activada", "ok");
+      case "letraNormal":
+        setLetraGrande(false);
+        return responder("Letra normal", "ok");
+      case "abreCamara":
+        responder("Abriendo la lupa", "neutro");
+        return cambiarModo("camara");
+      case "abreMovimiento":
+        responder("Abriendo el modo movimiento", "neutro");
+        return cambiarModo("movimiento");
+      case "hora":
+        return responder(horaActual(), "neutro");
+      case "dia":
+        return responder(fechaDeHoy(), "neutro");
+      case "bateria":
+        return responderTrasEsperar("Mirando la batería…", bateria);
+      case "dondeEstoy":
+        return responderTrasEsperar("Buscando dónde estás…", dondeEstoy);
+      case "mandaUbicacion":
+        vibrarSOS();
+        return responderTrasEsperar("Preparando tu ubicación…", () => mandarUbicacion(CONTACTO_FAMILIA.telefono), "sos");
+      case "llamaFamilia":
+        responder("Abriendo el teléfono para llamar a " + CONTACTO_FAMILIA.nombre, "ok");
+        return llamar(CONTACTO_FAMILIA.telefono);
+      case "llama112":
+        responder("Abriendo el teléfono con el 112", "sos");
+        return llamar("112");
+      case "cancelaAyuda":
+        setAyudaPedida(false);
+        return responder("Aviso de ayuda cancelado", "ok");
+      case "pideAyuda":
+        setAyudaPedida(true);
+        vibrarSOS();
+        return responder("Pidiendo ayuda. Mantén la calma", "sos");
+      default:
+        return responder("No te he entendido", "aviso");
     }
   }
 

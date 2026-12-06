@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { Boton, Etiqueta } from "taskflow-ui";
-import { estiloBoton } from "../theme";
+import { useInterfaz } from "./ui/interfaz";
 import GestosWeb from "./GestosWeb";
 
 // Niveles de la lupa. El zoom de CameraView va de 0 (sin zoom) a 1 (zoom máximo del móvil).
 const ZOOMS = [0, 0.15, 0.3, 0.45, 0.6];
 
 export default function RealidadAumentada({ tema }) {
+  const { Boton, Etiqueta, estiloBoton } = useInterfaz();
   const { c, letra } = tema;
   const [permiso, pedirPermiso] = useCameraPermissions();
   const [vista, setVista] = useState("lupa"); // "lupa" (capa sobre la cámara) o "gestos" (web con IA)
@@ -19,7 +19,9 @@ export default function RealidadAumentada({ tema }) {
   if (!permiso) {
     return (
       <View style={styles.centro}>
-        <Text style={{ color: c.tinta, fontSize: letra.cuerpo }}>Preparando la cámara…</Text>
+        <Text style={{ color: c.tinta, fontSize: letra.cuerpo }}>
+          Preparando la cámara…
+        </Text>
       </View>
     );
   }
@@ -27,13 +29,21 @@ export default function RealidadAumentada({ tema }) {
   if (!permiso.granted) {
     return (
       <View style={styles.centro}>
-        <Text style={[styles.aviso, { color: c.tinta, fontSize: letra.grande }]}>
+        <Text
+          style={[styles.aviso, { color: c.tinta, fontSize: letra.grande }]}
+        >
           Para usar la lupa necesito ver por la cámara.
         </Text>
-        <Text style={{ color: c.suave, fontSize: letra.cuerpo, marginBottom: 16 }}>
+        <Text
+          style={{ color: c.suave, fontSize: letra.cuerpo, marginBottom: 16 }}
+        >
           La imagen se queda en tu móvil: no se guarda ni se envía.
         </Text>
-        <Boton titulo="Dar permiso" onPress={pedirPermiso} estilo={estiloBoton(tema)} />
+        <Boton
+          titulo="Dar permiso"
+          onPress={pedirPermiso}
+          estilo={estiloBoton(tema)}
+        />
       </View>
     );
   }
@@ -49,7 +59,11 @@ export default function RealidadAumentada({ tema }) {
           { id: "lupa", titulo: "Lupa" },
           { id: "gestos", titulo: "Gestos" },
         ].map((p) => (
-          <View key={p.id} style={styles.celda} accessibilityState={{ selected: vista === p.id }}>
+          <View
+            key={p.id}
+            style={styles.celda}
+            accessibilityState={{ selected: vista === p.id }}
+          >
             <Boton
               titulo={p.titulo}
               variante={vista === p.id ? "primario" : "secundario"}
@@ -73,7 +87,11 @@ export default function RealidadAumentada({ tema }) {
 
           {/* Capa encima de la cámara */}
           <View style={styles.capaArriba} pointerEvents="box-none">
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={aumentos}>
+            <View
+              accessible
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={aumentos}
+            >
               <Etiqueta texto={aumentos} tipo="aviso" />
             </View>
             <Text style={[styles.pista, { fontSize: letra.pequena }]}>
@@ -129,7 +147,12 @@ export default function RealidadAumentada({ tema }) {
 
 const styles = StyleSheet.create({
   pantalla: { flex: 1 },
-  pestanas: { flexDirection: "row", gap: 8, paddingHorizontal: 20, paddingBottom: 10 },
+  pestanas: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+  },
   centro: { flex: 1, padding: 24, justifyContent: "center", gap: 8 },
   aviso: { fontWeight: "800" },
   contenedor: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
